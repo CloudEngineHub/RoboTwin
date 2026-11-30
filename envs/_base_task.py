@@ -1273,6 +1273,10 @@ class Base_Task(gym.Env):
             target_dis=grasp_dis,
             contact_point_id=contact_point_id,
         )
+        if pre_grasp_pose is None or grasp_pose is None:
+            # no contact point has a reachable grasp pose (choose_best_pose found no plan): a planning failure
+            self.plan_success = False
+            return None, []
         if pre_grasp_pose == grasp_pose:
             return arm_tag, [
                 Action(arm_tag, "move", target_pose=pre_grasp_pose),
@@ -1565,6 +1569,15 @@ class Base_Task(gym.Env):
             self.viewer.render()
 
         actions = np.array([action])
+        if not np.all(np.isfinite(actions)):
+            bad_indices = np.argwhere(~np.isfinite(actions)).tolist()
+            raise ValueError(
+                f"Policy produced non-finite action value(s) (NaN/Inf) at (row, dim) "
+                f"index/indices {bad_indices} (action_type='{action_type}', step "
+                f"{self.take_action_cnt}). This usually indicates a mismatch between "
+                "the checkpoint and the action type, normalization statistics, or "
+                "robot configuration. Please verify the predicted actions."
+            )
         left_jointstate = self.robot.get_left_arm_jointState()
         right_jointstate = self.robot.get_right_arm_jointState()
         left_arm_dim = len(left_jointstate) - 1 if action_type == 'qpos' else 7
